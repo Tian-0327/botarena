@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data: blob:; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>BotArena — replayable duel arena for autonomous bots</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">BA</div>
+    <div>
+      <h1>BotArena</h1>
+      <p>Sealed-bid delivery duels · deterministic replays · offline</p>
+    </div>
+  </div>
+  <div class="rules-chip">30 orders · 24 capacity · cost 3/unit · lowest valid bid wins</div>
+</header>
+
+<nav class="tabs" aria-label="BotArena screens">
+  <button class="tab active" data-screen="arena">Arena / live duel</button>
+  <button class="tab" data-screen="replay">Replay</button>
+  <button class="tab" data-screen="leaderboard">Leaderboard</button>
+  <button class="tab" data-screen="compare">Version comparison</button>
+  <button class="tab" data-screen="developer">Developer</button>
+</nav>
+
+<main>
+  <!-- ARENA -->
+  <section id="screen-arena" class="screen active">
+    <div class="panel controls">
+      <label>Bot A <select id="arena-a"></select></label>
+      <label>Bot B <select id="arena-b"></select></label>
+      <label>Seed <input id="arena-seed" value="arena-42" spellcheck="false"></label>
+      <button id="arena-new" class="primary">New duel</button>
+      <span class="meta" id="arena-meta"></span>
+    </div>
+    <div class="duel-grid">
+      <div class="panel scoreboard" id="arena-scoreboard"></div>
+      <div class="panel order-card" id="arena-order"></div>
+    </div>
+    <div class="panel transport">
+      <button id="arena-back">⏮ Step back</button>
+      <button id="arena-play" class="primary">▶ Play</button>
+      <button id="arena-pause">⏸ Pause</button>
+      <button id="arena-forward">Step forward ⏭</button>
+      <input id="arena-progress" type="range" min="0" max="60" value="0" aria-label="Duel progress">
+      <span id="arena-progress-label" class="meta"></span>
+    </div>
+    <div class="panel">
+      <h2>Order log</h2>
+      <div class="table-wrap"><table id="arena-table"></table></div>
+    </div>
+  </section>
+
+  <!-- REPLAY -->
+  <section id="screen-replay" class="screen">
+    <div class="panel controls">
+      <label>Bot A <select id="replay-a"></select></label>
+      <label>Bot B <select id="replay-b"></select></label>
+      <label>Seed <input id="replay-seed" value="arena-42" spellcheck="false"></label>
+      <button id="replay-open" class="primary">Open replay</button>
+      <span class="meta" id="replay-meta"></span>
+    </div>
+    <div class="duel-grid">
+      <div class="panel scoreboard" id="replay-scoreboard"></div>
+      <div class="panel order-card" id="replay-order"></div>
+    </div>
+    <div class="panel transport">
+      <button id="replay-back">⏮ Step back</button>
+      <button id="replay-forward" class="primary">Step forward ⏭</button>
+      <input id="replay-progress" type="range" min="0" max="60" value="0" aria-label="Replay progress">
+      <span id="replay-progress-label" class="meta"></span>
+    </div>
+    <div class="panel">
+      <h2>Why this order went the way it did</h2>
+      <p id="replay-why" class="why"></p>
+      <div class="table-wrap"><table id="replay-table"></table></div>
+    </div>
+  </section>
+
+  <!-- LEADERBOARD -->
+  <section id="screen-leaderboard" class="screen">
+    <div class="panel controls">
+      <label>Seed base <input id="league-seed" value="league-7" spellcheck="false"></label>
+      <label>Seeds per pair
+        <select id="league-count"><option>1</option><option selected>3</option><option>5</option><option>10</option></select>
+      </label>
+      <button id="league-run" class="primary">Run round-robin</button>
+      <span class="meta">Every pair duels on each seed; each duel plays both seat orders. League points: win 3, draw 1.</span>
+    </div>
+    <div class="panel">
+      <h2>Leaderboard</h2>
+      <div class="table-wrap"><table id="league-table"></table></div>
+    </div>
+    <div class="panel">
+      <h2>Matches</h2>
+      <div class="table-wrap tall"><table id="league-matches"></table></div>
+    </div>
+  </section>
+
+  <!-- COMPARE -->
+  <section id="screen-compare" class="screen">
+    <div class="panel controls wrap">
+      <label>Version X <select id="compare-x"></select></label>
+      <label>Version Y <select id="compare-y"></select></label>
+      <label>Opponent 1 <select id="compare-opp1"></select></label>
+      <label>Opponent 2 <select id="compare-opp2"></select></label>
+      <label>Opponent 3 <select id="compare-opp3"></select></label>
+      <label>Seed base <input id="compare-seed" value="cmp-3" spellcheck="false"></label>
+      <button id="compare-run" class="primary">Compare versions</button>
+    </div>
+    <div class="panel" id="compare-summary"></div>
+    <div class="panel">
+      <h2>Same opponents, same seeds</h2>
+      <div class="table-wrap tall"><table id="compare-table"></table></div>
+    </div>
+    <div class="panel">
+      <h2>Orders where the result changed</h2>
+      <div class="table-wrap tall"><table id="compare-changed"></table></div>
+    </div>
+  </section>
+
+  <!-- DEVELOPER -->
+  <section id="screen-developer" class="screen">
+    <div class="two-col">
+      <div class="panel">
+        <h2>Bot interface</h2>
+        <p>A bot is a JavaScript object with a <code>bid(state)</code> function. It sees the order
+        size, the price ceiling and its own remaining capacity — never the opponent's hidden bid.
+        Return an integer bid above cost (<code>3 × size</code>) and at or below the ceiling, or
+        <code>null</code> to pass. Lowest valid bid wins; equal bids go to seat 1.</p>
+        <pre><code>const myBot = {
+  id: "my-bot",
+  name: "My Bot",
+  version: "1.0",
+  blurb: "What it does, in one line.",
+  bid(state) {
+    // state: { seed, leg, seat,
+    //   order: { index, size, ceiling, cost },
+    //   ownCapacity, ownScore, ordersLeft,
+    //   history, random() }
+    if (state.ownCapacity &lt; state.order.size) return null;
+    const margin = state.order.ceiling - state.order.cost;
+    if (margin &lt; 3) return null;
+    return state.order.cost + Math.ceil(margin / 3);
+  },
+};</code></pre>
+        <h3>Add a bot</h3>
+        <ol>
+          <li>Add the object to the <code>BOTS</code> array in <code>game/engine.js</code>.</li>
+          <li>Keep it deterministic: use <code>state.random()</code>, never <code>Math.random()</code> or the clock.</li>
+          <li>Reload <code>game/index.html</code> — the bot appears in every selector, the leaderboard and comparisons.</li>
+        </ol>
+        <h3>Built-in bots</h3>
+        <div id="bot-list"></div>
+      </div>
+      <div class="panel">
+        <h2>Duel log JSON</h2>
+        <p>Export the current arena duel as a complete, hash-stamped log, or import a log to
+        inspect it in Replay. Import verifies the hash, so edited logs are rejected.</p>
+        <div class="button-row">
+          <button id="export-log" class="primary">Export current duel</button>
+          <button id="download-log">Download .json</button>
+          <label class="file-label">Import file <input id="import-file" type="file" accept=".json,application/json"></label>
+        </div>
+        <textarea id="log-json" rows="18" spellcheck="false" placeholder="Duel log JSON appears here after export; paste a log here and choose Import."></textarea>
+        <div class="button-row">
+          <button id="import-log" class="primary">Import pasted log into Replay</button>
+          <span class="meta" id="log-status"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  BotArena runs entirely from static files — no network requests. Same seed + same bots = same duel log, every time.
+</footer>
+
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
